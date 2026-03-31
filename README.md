@@ -60,7 +60,8 @@ nitisetu/
 │   └── middleware/
 │       └── errorHandler.js
 │
-└── src/                        ← Frontend (React)
+└──Client──
+    ├──src/                        ← Frontend (React)
     ├── App.jsx                    Router + state (uses RAG API)
     ├── utils/
     │   ├── ragApi.js              API client for backend
