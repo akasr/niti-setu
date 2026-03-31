@@ -10,57 +10,74 @@
 //      Called by the upload route when a new PDF is uploaded via API.
 // ─────────────────────────────────────────────────────────────────────
 
-import fs   from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
-import pdfParse from "pdf-parse";
-import dotenv   from "dotenv";
-import { pipeline } from "@xenova/transformers";
-import { connectDB, getChunksCollection, getSchemesCollection } from "../db.js";
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import pdfParse from 'pdf-parse';
+import dotenv from 'dotenv';
+import { pipeline } from '@xenova/transformers';
+import { Collection, Document } from 'mongodb';
+import { connectDB, getChunksCollection, getSchemesCollection } from '../mongo.service.js';
+import { Scheme } from '../../models/schemaRule.model.js';
 
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const extractor = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
+const extractor = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
 
 // Default scheme metadata used by the CLI ingest command
 const SCHEME_METADATA = [
   {
-    id: "pmkisan", name: "PM-KISAN", emoji: "🌾",
-    fullName: "Pradhan Mantri Kisan Samman Nidhi",
-    benefit: "₹6,000 / year", installments: "3 installments of ₹2,000",
-    ministry: "Ministry of Agriculture & Farmers Welfare",
-    applyAt: "pmkisan.gov.in",
-    color: "#16a34a", light: "#dcfce7", dark: "#14532d",
-    pdfFile: "pmkisan.pdf",
+    id: 'pmkisan',
+    name: 'PM-KISAN',
+    emoji: '🌾',
+    fullName: 'Pradhan Mantri Kisan Samman Nidhi',
+    benefit: '₹6,000 / year',
+    installments: '3 installments of ₹2,000',
+    ministry: 'Ministry of Agriculture & Farmers Welfare',
+    applyAt: 'pmkisan.gov.in',
+    color: '#16a34a',
+    light: '#dcfce7',
+    dark: '#14532d',
+    pdfFile: 'pmkisan.pdf',
   },
   {
-    id: "pmfby", name: "PMFBY", emoji: "🛡️",
-    fullName: "Pradhan Mantri Fasal Bima Yojana",
-    benefit: "Full crop insurance", installments: "Coverage up to full sum insured",
-    ministry: "Ministry of Agriculture & Farmers Welfare",
-    applyAt: "pmfby.gov.in",
-    color: "#0369a1", light: "#dbeafe", dark: "#1e3a5f",
-    pdfFile: "pmfby.pdf",
+    id: 'pmfby',
+    name: 'PMFBY',
+    emoji: '🛡️',
+    fullName: 'Pradhan Mantri Fasal Bima Yojana',
+    benefit: 'Full crop insurance',
+    installments: 'Coverage up to full sum insured',
+    ministry: 'Ministry of Agriculture & Farmers Welfare',
+    applyAt: 'pmfby.gov.in',
+    color: '#0369a1',
+    light: '#dbeafe',
+    dark: '#1e3a5f',
+    pdfFile: 'pmfby.pdf',
   },
   {
-    id: "kcc", name: "KCC", emoji: "💳",
-    fullName: "Kisan Credit Card Scheme",
-    benefit: "Credit up to ₹3 lakh", installments: "@ 4% interest p.a.",
-    ministry: "Ministry of Finance",
-    applyAt: "Your nearest bank branch",
-    color: "#7c3aed", light: "#ede9fe", dark: "#3b0764",
-    pdfFile: "kcc.pdf",
+    id: 'kcc',
+    name: 'KCC',
+    emoji: '💳',
+    fullName: 'Kisan Credit Card Scheme',
+    benefit: 'Credit up to ₹3 lakh',
+    installments: '@ 4% interest p.a.',
+    ministry: 'Ministry of Finance',
+    applyAt: 'Your nearest bank branch',
+    color: '#7c3aed',
+    light: '#ede9fe',
+    dark: '#3b0764',
+    pdfFile: 'kcc.pdf',
   },
 ];
 
 // ── Split text into overlapping chunks ───────────────────────────────
-function chunkText(text, chunkSize = 500, overlap = 100) {
-  const words  = text.replace(/\s+/g, " ").trim().split(" ");
+function chunkText(text: string, chunkSize = 500, overlap = 100) {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ');
   const chunks = [];
   let i = 0;
   while (i < words.length) {
-    const chunk = words.slice(i, i + chunkSize).join(" ");
+    const chunk = words.slice(i, i + chunkSize).join(' ');
     if (chunk.trim().length > 50) chunks.push(chunk);
     i += chunkSize - overlap;
   }
@@ -68,21 +85,23 @@ function chunkText(text, chunkSize = 500, overlap = 100) {
 }
 
 // ── Generate embedding vector ─────────────────────────────────────────
-async function embedText(text) {
-  const result = await extractor(text, { pooling: "mean", normalize: true });
+async function embedText(text: string) {
+  const result = await extractor(text, { pooling: 'mean', normalize: true });
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
   return Array.from(result.data);
 }
 
 // ── Ingest a single scheme (exported for use by upload route) ─────────
-export async function ingestSingleScheme(scheme, chunksCol) {
-  const pdfPath = path.join(__dirname, "../pdfs", scheme.pdfFile);
+export async function ingestSingleScheme(scheme: Scheme, chunksCol: Collection<Document>) {
+  const pdfPath = path.join(__dirname, '../../../pdfs', scheme.pdfFile);
   if (!fs.existsSync(pdfPath)) {
     console.warn(`⚠️  PDF not found: ${pdfPath} — skipping ${scheme.name}`);
     return 0;
   }
 
   console.log(`\n📄 Ingesting ${scheme.name} from ${scheme.pdfFile}...`);
-  const parsed = await pdfParse(fs.readFileSync(pdfPath));
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+  const parsed = (await pdfParse(fs.readFileSync(pdfPath))) as { text: string };
   const chunks = chunkText(parsed.text, 500, 100);
   console.log(`   ${chunks.length} chunks created`);
 
@@ -93,13 +112,13 @@ export async function ingestSingleScheme(scheme, chunksCol) {
   for (let i = 0; i < chunks.length; i++) {
     const embedding = await embedText(chunks[i]);
     await chunksCol.insertOne({
-      schemeId:   scheme.id,
+      schemeId: scheme.id,
       schemeName: scheme.name,
       chunkIndex: i,
-      text:       chunks[i],
+      text: chunks[i],
       embedding,
-      wordCount:  chunks[i].split(" ").length,
-      createdAt:  new Date(),
+      wordCount: chunks[i].split(' ').length,
+      createdAt: new Date(),
     });
     stored++;
     process.stdout.write(`   Stored ${stored}/${chunks.length} chunks\r`);
@@ -112,20 +131,16 @@ export async function ingestSingleScheme(scheme, chunksCol) {
 
 // ── CLI entry point ───────────────────────────────────────────────────
 async function main() {
-  console.log("🚀 Niti-Setu RAG Ingestion Pipeline\n");
+  console.log('🚀 Niti-Setu RAG Ingestion Pipeline\n');
 
   await connectDB();
-  const chunksCol  = await getChunksCollection();
+  const chunksCol = await getChunksCollection();
   const schemesCol = await getSchemesCollection();
 
   // Upsert metadata for all schemes
-  console.log("📋 Upserting scheme metadata...");
+  console.log('📋 Upserting scheme metadata...');
   for (const s of SCHEME_METADATA) {
-    await schemesCol.updateOne(
-      { id: s.id },
-      { $set: { ...s, updatedAt: new Date() } },
-      { upsert: true }
-    );
+    await schemesCol.updateOne({ id: s.id }, { $set: { ...s, updatedAt: new Date() } }, { upsert: true });
   }
   console.log(`   ✅ ${SCHEME_METADATA.length} schemes saved\n`);
 
@@ -142,8 +157,7 @@ async function main() {
 // Run only when called directly from CLI
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch((err) => {
-    console.error("❌ Ingestion failed:", err);
+    console.error('❌ Ingestion failed:', err);
     process.exit(1);
   });
 }
-
