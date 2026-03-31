@@ -3,7 +3,7 @@
 // Full RAG Chain using Google Gemini for reasoning.
 // ─────────────────────────────────────────────────────────────────────
 
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { retrieveChunks, profileToQuery } from './retriever.service.js';
 import { GOOGLE_API_KEY, MODEL_NAME } from '../../utils/config.js';
 import { Profile } from '../../models/profile.model.js';
@@ -17,8 +17,9 @@ if (!MODEL_NAME) {
 }
 
 
-const genAI = new GoogleGenerativeAI(GOOGLE_API_KEY);
-const model = genAI.getGenerativeModel({ model: MODEL_NAME });
+const genAI = new GoogleGenAI({
+  apiKey: GOOGLE_API_KEY,
+});
 
 const SYSTEM_PROMPT = `You are "Niti-Setu AI", an expert on Indian government schemes for farmers.
 Determine eligibility based ONLY on provided PDF excerpts.
@@ -56,13 +57,19 @@ ${context}
 Analyze the farmer against the scheme criteria. Respond ONLY in the requested JSON format.`;
 
   try {
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-      systemInstruction: SYSTEM_PROMPT,
-      generationConfig: { responseMimeType: 'application/json' },
+    const result = await genAI.models.generateContent({
+      contents: [
+        { 
+        role: 'user', 
+        parts: [{ text: userPrompt }] }
+      ],
+      model: MODEL_NAME!,
+      config: { responseMimeType: 'application/json', systemInstruction: [
+          { text: SYSTEM_PROMPT }
+      ] },
     });
 
-    const text = result.response.text();
+    const text = result.text;
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return {

@@ -51,7 +51,9 @@ export async function retrieveChunks(query: string, schemeId: string, topK = 5) 
       },
     ];
 
-    return await chunksCol.aggregate(pipeline).toArray();
+    const chunks = await chunksCol.aggregate(pipeline).toArray();
+    console.log(`✅ Retrieved ${chunks.length} chunks for query: "${query}"`);
+    return chunks;
   } catch (err) {
     console.error('❌ Retrieval failed:', err);
     return [];

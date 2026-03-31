@@ -23,8 +23,8 @@ app.get('/api/health', (_req, res) => {
 app.use(requestLogger);
 
 app.use('/api/auth', authRouter);
-app.use('/api/profile', authenticateToken, profileRouter);
-app.use('/api/eligibility', authenticateToken, eligibilityRouter);
+app.use('/api/profile', profileRouter);
+app.use('/api/eligibility', eligibilityRouter);
 app.use('/api/schemes', schemesRouter);
 
 app.use(unknownEndpoint);

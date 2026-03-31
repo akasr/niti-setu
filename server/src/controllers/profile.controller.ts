@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import type { Profile } from '../models/profile.model.js';
-import { getProfilesCollection } from '../services/mongo.service.js';
+// import { getProfilesCollection } from '../services/mongo.service.js';
 
 interface StoredProfile extends Profile {
   userId: string;
