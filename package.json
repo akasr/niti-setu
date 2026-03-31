@@ -1,20 +1,15 @@
 {
-  "name": "niti-setu",
+  "name": "niti-setu-root",
   "version": "1.0.0",
-  "description": "Voice-based government scheme eligibility engine for farmers",
+  "description": "Root manager for Niti-Setu client and server",
   "private": true,
-  "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "react-scripts": "5.0.1"
-  },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test"
+    "start:client": "\"C:\\Program Files\\nodejs\\npm.cmd\" start --prefix client",
+    "start:server": "\"C:\\Program Files\\nodejs\\npm.cmd\" start --prefix server",
+    "ingest": "\"C:\\Program Files\\nodejs\\npm.cmd\" run ingest --prefix server",
+    "dev": "concurrently \"\\\"C:\\Program Files\\nodejs\\npm.cmd\\\" run start:server\" \"\\\"C:\\Program Files\\nodejs\\npm.cmd\\\" run start:client\""
   },
-  "browserslist": {
-    "production": [">0.2%", "not dead", "not op_mini all"],
-    "development": ["last 1 chrome version", "last 1 firefox version", "last 1 safari version"]
+  "dependencies": {
+    "concurrently": "^8.2.2"
   }
 }
