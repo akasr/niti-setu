@@ -15,13 +15,13 @@ import path from "path";
 import { fileURLToPath } from "url";
 import pdfParse from "pdf-parse";
 import dotenv   from "dotenv";
-import { HfInference } from '@huggingface/inference';
+import { pipeline } from "@xenova/transformers";
 import { connectDB, getChunksCollection, getSchemesCollection } from "../db.js";
 
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const hf = new HfInference(process.env.HUGGINGFACE_TOKEN);
+const extractor = await pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2");
 
 // Default scheme metadata used by the CLI ingest command
 const SCHEME_METADATA = [
@@ -69,11 +69,8 @@ function chunkText(text, chunkSize = 500, overlap = 100) {
 
 // ── Generate embedding vector ─────────────────────────────────────────
 async function embedText(text) {
-  const embedding = await hf.featureExtraction({
-    model: 'sentence-transformers/all-MiniLM-L6-v2',
-    inputs: text,
-  });
-  return Array.from(embedding);
+  const result = await extractor(text, { pooling: "mean", normalize: true });
+  return Array.from(result.data);
 }
 
 // ── Ingest a single scheme (exported for use by upload route) ─────────

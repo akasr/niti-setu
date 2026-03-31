@@ -1,12 +1,17 @@
 // server/rag/ragChain.js
 // ─────────────────────────────────────────────────────────────────────
-// Full RAG Chain using Gemini-2.5-Flash for reasoning.
+// Full RAG Chain using Google Gemini for reasoning.
 // ─────────────────────────────────────────────────────────────────────
 
+import { GoogleGenerativeAI } from "@google/generative-ai";
+import dotenv from "dotenv";
 import { retrieveChunks, profileToQuery } from "./retriever.js";
 
-const apiKey = ""; // Provided by environment
-const modelId = "gemini-2.5-flash-preview-09-2025";
+dotenv.config();
+
+const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
+// We'll use Gemini 2.5 Flash as it's the model available for this key
+const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
 const SYSTEM_PROMPT = `You are "Niti-Setu AI", an expert on Indian government schemes for farmers.
 Determine eligibility based ONLY on provided PDF excerpts.
@@ -34,33 +39,34 @@ export async function runRAGChain(profile, scheme) {
   }
 
   const context = chunks.map(c => c.text).join("\n\n---\n\n");
-  const userQuery = `FARMER: ${JSON.stringify(profile)}\nSCHEME: ${scheme.fullName}\n\nCONTEXT:\n${context}`;
+  const userPrompt = `FARMER PROFILE: ${JSON.stringify(profile)}
+SCHEME: ${scheme.fullName}
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`;
-  
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: userQuery }] }],
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      generationConfig: { responseMimeType: "application/json" }
-    })
-  });
+CONTEXT FROM OFFICIAL DOCUMENTS:
+${context}
 
-  if (!response.ok) throw new Error("Gemini API error");
+Analyze the farmer against the scheme criteria. Respond ONLY in the requested JSON format.`;
 
-  const result = await response.json();
-  const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
-  
   try {
+    const result = await model.generateContent({
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      systemInstruction: SYSTEM_PROMPT,
+      generationConfig: { responseMimeType: "application/json" }
+    });
+
+    const text = result.response.text();
+    
     return {
       ...JSON.parse(text),
       chunksUsed: chunks.length,
       topChunkScore: chunks[0]?.score ?? 0
     };
-  } catch (e) {
-    return { eligible: null, aiExplanation: "Error parsing advisor response." };
+  } catch (error) {
+    console.error("❌ Gemini reasoning failed:", error);
+    return { 
+      eligible: null, 
+      aiExplanation: "I encountered an error while analyzing your eligibility. Please try again later." 
+    };
   }
 }
 
@@ -71,3 +77,4 @@ export async function runRAGChainAll(profile, schemes) {
     ...(res.status === "fulfilled" ? res.value : { eligible: null, aiExplanation: "Advisory failed." })
   }));
 }
+

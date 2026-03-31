@@ -1,238 +1,524 @@
 // src/components/screens/SchemeDetailScreen.jsx
 // Full detail view for a single scheme result.
-//
-// KEY CHANGE from v1:
-//   - aiExplanation already comes from the RAG chain result (no extra API call)
-//   - retrievedSnippet is the actual text pulled from the PDF by vector search
-//   - chunksUsed and topChunkScore show RAG transparency metrics
-//   - No aiLoading state needed — data is already available when this opens
+// Govt-official blue / white / gold theme.
 
-import React from "react";
-import { Header } from "../layout/Header";
+import React, { useState, useEffect } from "react";
+import { Header }                      from "../layout/Header";
 import { CheckIcon, EligibilityTag, SectionLabel } from "../ui";
 
+// ─── Keyframes ────────────────────────────────────────────────────────────────
+const KEYFRAMES = `
+  @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Poppins', sans-serif; background: #f0f4ff; }
+
+  @keyframes fadeSlideUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; } to { opacity: 1; }
+  }
+  @keyframes shimmerSlide {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(300%);  }
+  }
+  @keyframes meterFill {
+    from { width: 0%; }
+  }
+  @keyframes typeLine {
+    from { width: 0; } to { width: 100%; }
+  }
+  @keyframes glowPulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(30,111,204,0.25); }
+    50%      { box-shadow: 0 0 0 8px rgba(30,111,204,0);  }
+  }
+  @keyframes stampIn {
+    0%   { opacity: 0; transform: scale(2) rotate(-20deg); }
+    60%  { transform: scale(0.88) rotate(4deg); }
+    100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  }
+  @keyframes rowIn {
+    from { opacity: 0; transform: translateX(-12px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .sd-page {
+    min-height: 100vh;
+    background: linear-gradient(160deg, #e8eeff 0%, #f5f7ff 45%, #eef2ff 100%);
+  }
+  .sd-content {
+    max-width: 520px; margin: 0 auto;
+    padding: 22px 18px 60px; position: relative; z-index: 1;
+  }
+
+  /* ── Back button ── */
+  .sd-back {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #fff; border: 1.5px solid #c8d8f0;
+    border-radius: 11px; padding: 9px 16px;
+    font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 600;
+    color: #0a2342; cursor: pointer; margin-bottom: 20px;
+    transition: all 0.18s;
+    animation: fadeIn 0.4s both;
+  }
+  .sd-back:hover { border-color: #1e6fcc; color: #1e6fcc; background: #eef4ff; transform: translateX(-2px); }
+
+  /* ── Hero card ── */
+  .sd-hero-card {
+    background: #fff; border: 1.5px solid #c8d8f0;
+    border-radius: 22px; overflow: hidden;
+    margin-bottom: 14px; box-shadow: 0 8px 32px rgba(10,35,66,0.09);
+    animation: fadeSlideUp 0.45s 0.05s both;
+    position: relative;
+  }
+  .sd-hero-top {
+    padding: 26px 24px 20px;
+    border-bottom: 1px solid #edf2ff;
+    position: relative; overflow: hidden;
+  }
+  .sd-hero-top::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+    background: linear-gradient(90deg, #0a2342 0%, #1e6fcc 50%, #f5a623 100%);
+  }
+  .sd-hero-top::after {
+    content: ''; position: absolute; top: 0; left: -60%; width: 35%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.5), transparent);
+    animation: shimmerSlide 3s 1s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* Watermark ring */
+  .sd-watermark {
+    position: absolute; right: -30px; top: 50%; transform: translateY(-50%);
+    width: 140px; height: 140px; border-radius: 50%;
+    border: 1px solid rgba(30,111,204,0.1);
+    pointer-events: none;
+  }
+  .sd-watermark-2 {
+    position: absolute; right: 0px; top: 50%; transform: translateY(-50%);
+    width: 90px; height: 90px; border-radius: 50%;
+    border: 1px solid rgba(245,166,35,0.1);
+    pointer-events: none;
+  }
+
+  /* Scheme title row */
+  .sd-title-row {
+    display: flex; align-items: center; gap: 14px; margin-bottom: 18px;
+    position: relative; z-index: 1;
+  }
+  .sd-scheme-icon {
+    width: 58px; height: 58px; border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 27px; flex-shrink: 0; border: 2px solid rgba(0,0,0,0.06);
+    box-shadow: 0 4px 12px rgba(10,35,66,0.1);
+  }
+  .sd-scheme-name { font-size: 24px; font-weight: 800; color: #0a2342; line-height: 1.15; }
+  .sd-scheme-full { font-size: 13px; color: #718096; margin-top: 3px; }
+
+  /* Eligible stamp */
+  .sd-stamp {
+    position: absolute; right: 0; top: 0;
+    width: 54px; height: 54px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 800; border: 3px dashed;
+    animation: stampIn 0.5s 0.3s cubic-bezier(0.34,1.56,0.64,1) both;
+    z-index: 2;
+  }
+  .sd-stamp.yes { border-color: #38a169; background: #f0fff4; color: #276749; }
+  .sd-stamp.no  { border-color: #e53e3e; background: #fff5f5; color: #9b2c2c; }
+
+  /* Benefit pills */
+  .sd-pills { display: flex; gap: 10px; position: relative; z-index: 1; }
+  .sd-pill {
+    flex: 1; background: #f5f8ff; border: 1px solid #c8d8f0;
+    border-radius: 13px; padding: 12px 14px; text-align: center;
+    transition: transform 0.18s; cursor: default;
+  }
+  .sd-pill:hover { transform: translateY(-2px); }
+  .sd-pill-val { font-size: 17px; font-weight: 800; line-height: 1.1; }
+  .sd-pill-key { font-size: 11px; color: #718096; margin-top: 4px; font-weight: 500; }
+
+  /* ── AI Explanation ── */
+  .sd-ai {
+    padding: 20px 24px;
+    background: linear-gradient(180deg, #fafcff 0%, #fff 100%);
+  }
+  .sd-ai-header {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 13px; flex-wrap: wrap;
+  }
+  .sd-ai-avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: linear-gradient(135deg, #0a2342, #1e6fcc);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    animation: glowPulse 2.5s ease-in-out infinite;
+  }
+  .sd-ai-name { font-size: 14px; font-weight: 700; color: #0a2342; }
+  .sd-confidence {
+    font-size: 10.5px; font-weight: 700; padding: 3px 9px;
+    border-radius: 99px; text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .sd-conf-high   { background: #f0fff4; color: #276749; border: 1px solid #68d391; }
+  .sd-conf-medium { background: #fffbeb; color: #744210; border: 1px solid #f6ad55; }
+  .sd-conf-low    { background: #fff5f5; color: #9b2c2c; border: 1px solid #fc8181; }
+  .sd-chunks-info { font-size: 11px; color: #a0aec0; margin-left: auto; }
+  .sd-ai-text {
+    font-size: 14.5px; color: #2d3748; line-height: 1.8;
+  }
+
+  /* ── PDF Citation ── */
+  .sd-citation {
+    background: linear-gradient(135deg, #f0f9ff, #e8f4ff);
+    border: 1.5px solid #90cdf4; border-radius: 18px;
+    padding: 18px 20px; margin-bottom: 14px;
+    animation: fadeSlideUp 0.45s 0.2s both;
+    position: relative; overflow: hidden;
+  }
+  .sd-citation::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, #0a2342, #1e6fcc);
+  }
+  .sd-citation-header {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 13px;
+  }
+  .sd-citation-label {
+    font-size: 11px; font-weight: 700; color: #1e6fcc;
+    text-transform: uppercase; letter-spacing: 0.1em;
+  }
+  .sd-citation-badge {
+    margin-left: auto; font-size: 10.5px; font-weight: 700;
+    background: #1e6fcc; color: #fff;
+    padding: 3px 10px; border-radius: 99px; letter-spacing: 0.04em;
+  }
+  .sd-citation-text {
+    font-size: 14px; color: #1a365d; font-style: italic;
+    line-height: 1.75; border-left: 3px solid #1e6fcc;
+    padding-left: 14px; margin-bottom: 10px;
+  }
+  .sd-citation-source { font-size: 12px; color: #1e6fcc; font-weight: 600; }
+
+  /* ── Section card ── */
+  .sd-section {
+    background: #fff; border: 1px solid #c8d8f0;
+    border-radius: 18px; padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 12px rgba(10,35,66,0.05);
+  }
+  .sd-section.delay-1 { animation: fadeSlideUp 0.45s 0.25s both; }
+  .sd-section.delay-2 { animation: fadeSlideUp 0.45s 0.35s both; }
+  .sd-section.delay-3 { animation: fadeSlideUp 0.45s 0.45s both; }
+
+  .sd-section-title {
+    font-size: 11px; font-weight: 700; color: #0a2342;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+  }
+  .sd-section-title::after {
+    content: ''; flex: 1; height: 1px; background: #e2ecf8;
+  }
+
+  /* Criteria rows */
+  .sd-criteria-row {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 12px 0;
+    border-bottom: 1px solid #f0f4ff;
+    animation: rowIn 0.35s both;
+  }
+  .sd-criteria-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+  .sd-check {
+    width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; margin-top: 1px;
+  }
+  .sd-check.pass { background: #f0fff4; border: 1.5px solid #68d391; }
+  .sd-check.fail { background: #fff5f5; border: 1.5px solid #fc8181; }
+
+  .sd-criteria-label {
+    font-size: 13.5px; font-weight: 600; margin-bottom: 3px;
+  }
+  .sd-criteria-label.pass { color: #276749; }
+  .sd-criteria-label.fail { color: #9b2c2c; }
+  .sd-criteria-msg { font-size: 12.5px; color: #718096; line-height: 1.5; }
+  .sd-citation-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; color: #1e6fcc; font-weight: 600;
+    background: #eef4ff; border: 1px solid #c8d8f0;
+    padding: 3px 10px; border-radius: 99px; margin-top: 6px;
+  }
+
+  /* Documents grid */
+  .sd-docs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sd-doc-item {
+    display: flex; align-items: center; gap: 8px;
+    background: #f5f8ff; border: 1px solid #d8e4f5;
+    border-radius: 11px; padding: 10px 12px;
+    font-size: 12.5px; color: #0a2342; font-weight: 500;
+    transition: all 0.18s;
+  }
+  .sd-doc-item:hover { background: #eef4ff; border-color: #1e6fcc; }
+  .sd-doc-tick {
+    width: 18px; height: 18px; border-radius: 5px;
+    background: #eef4ff; border: 1px solid #c8d8f0;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  /* Where to apply */
+  .sd-apply {
+    background: linear-gradient(135deg, #0a2342 0%, #1e4d8c 100%);
+    border-radius: 18px; padding: 20px 22px;
+    margin-bottom: 20px; color: #fff;
+    animation: fadeSlideUp 0.45s 0.5s both;
+    position: relative; overflow: hidden;
+  }
+  .sd-apply::after {
+    content: ''; position: absolute; top: 0; left: -40%; width: 30%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent);
+    animation: shimmerSlide 3s 1.5s ease-in-out infinite;
+  }
+  .sd-apply-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; color: #f5a623; margin-bottom: 8px;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .sd-apply-text { font-size: 14px; color: rgba(255,255,255,0.9); line-height: 1.65; }
+  .sd-apply-text strong { color: #ffd166; }
+
+  /* Bottom CTA */
+  .sd-cta {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; padding: 15px; border-radius: 14px; cursor: pointer;
+    font-family: 'Poppins', sans-serif; font-size: 15px; font-weight: 700;
+    background: linear-gradient(135deg, #0a2342, #1e6fcc);
+    border: none; color: #fff;
+    box-shadow: 0 6px 22px rgba(10,35,66,0.3);
+    transition: all 0.18s;
+    animation: fadeSlideUp 0.45s 0.6s both;
+  }
+  .sd-cta:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(10,35,66,0.4); }
+`;
+
+// ─── Component ────────────────────────────────────────────────────────────────
 export function SchemeDetailScreen({ item, onBack }) {
-  const { scheme, eligible, proof = [], reasons = [], confidence,
-          aiExplanation, retrievedSnippet, chunksUsed, topChunkScore } = item;
+  const {
+    scheme, eligible, proof = [], reasons = [], confidence,
+    aiExplanation, retrievedSnippet, chunksUsed, topChunkScore,
+  } = item;
 
   const allCriteria = [
-    ...proof.map((p) => ({ ...p, pass: true })),
+    ...proof.map((p)   => ({ ...p, pass: true  })),
     ...reasons.map((r) => ({ ...r, pass: false })),
   ];
 
-  const confidenceColor = {
-    high:   "var(--green)",
-    medium: "var(--amber)",
-    low:    "var(--red)",
-  }[confidence] || "var(--gray-500)";
-
-  const confidenceBg = {
-    high:   "var(--green-light)",
-    medium: "var(--amber-light)",
-    low:    "var(--red-light)",
-  }[confidence] || "var(--gray-50)";
+  const confClass = (c) =>
+    c === "high" ? "sd-conf-high" : c === "medium" ? "sd-conf-medium" : "sd-conf-low";
 
   return (
-    <div className="app">
-      <Header showBack onBack={onBack} />
+    <>
+      <style>{KEYFRAMES}</style>
+      <div className="sd-page">
+        <Header showBack onBack={onBack} />
 
-      <div className="page-content">
-        <button
-          className="btn-secondary slide-up"
-          style={{ padding: "8px 16px", fontSize: 13, borderRadius: 10, marginBottom: 20, width: "auto" }}
-          onClick={onBack}
-        >
-          ← All Results
-        </button>
+        <div className="sd-content">
 
-        {/* ── Hero card ─────────────────────────────────────────── */}
-        <div className="slide-up card" style={{ padding: 0, overflow: "hidden", marginBottom: 16 }}>
-          <div style={{
-            background: `linear-gradient(135deg, ${scheme.light}, #fff)`,
-            padding: "28px 24px",
-            borderBottom: "1px solid var(--gray-100)",
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16 }}>
-              <div style={{
-                width: 56, height: 56, borderRadius: 16,
-                background: scheme.light,
-                border: `2px solid ${scheme.color}22`,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 26,
-              }}>
-                {scheme.emoji}
+          {/* Back */}
+          <button className="sd-back" onClick={onBack}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+            All Results
+          </button>
+
+          {/* ── Hero card ── */}
+          <div className="sd-hero-card">
+            <div className="sd-hero-top">
+              <div className="sd-watermark" />
+              <div className="sd-watermark-2" />
+
+              {/* Eligible stamp */}
+              <div className={`sd-stamp ${eligible ? "yes" : "no"}`}>
+                {eligible ? "✓" : "✗"}
               </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 700, color: "var(--gray-800)" }}>
-                  {scheme.name}
+
+              {/* Title */}
+              <div className="sd-title-row" style={{ paddingRight: 64 }}>
+                <div className="sd-scheme-icon"
+                  style={{ background: scheme.light || "#eef4ff" }}>
+                  {scheme.emoji || "📄"}
                 </div>
-                <div style={{ fontSize: 13, color: "var(--gray-500)" }}>{scheme.fullName}</div>
-              </div>
-              <EligibilityTag eligible={eligible} size="lg" />
-            </div>
-
-            {/* Benefit pills */}
-            <div style={{ display: "flex", gap: 12 }}>
-              {[
-                { label: "Benefit",   value: scheme.benefit },
-                { label: "Structure", value: scheme.installments },
-              ].map((b) => (
-                <div key={b.label} style={{
-                  background: "#fff", borderRadius: "var(--radius-md)",
-                  padding: "12px 16px", flex: 1, textAlign: "center",
-                  border: "1px solid var(--gray-200)",
-                }}>
-                  <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 700, color: scheme.color }}>
-                    {b.value}
-                  </div>
-                  <div style={{ fontSize: 12, color: "var(--gray-400)", marginTop: 2 }}>{b.label}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* AI Explanation — pre-loaded from RAG chain */}
-          <div style={{ padding: "20px 24px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-              <div style={{
-                width: 28, height: 28, borderRadius: "50%",
-                background: "linear-gradient(135deg,#16a34a,#15803d)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                flexShrink: 0,
-              }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
-                  <path d="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2zm-1 14v-4H9l3-6 3 6h-2v4h-2z" />
-                </svg>
-              </div>
-              <span style={{ fontSize: 14, fontWeight: 500, color: "var(--gray-800)" }}>AI Advisor</span>
-
-              {/* Confidence badge */}
-              {confidence && (
-                <span style={{
-                  fontSize: 11, fontWeight: 600, padding: "3px 8px",
-                  borderRadius: "var(--radius-full)",
-                  background: confidenceBg, color: confidenceColor,
-                  textTransform: "uppercase", letterSpacing: "0.05em",
-                }}>
-                  {confidence} confidence
-                </span>
-              )}
-
-              {/* RAG transparency */}
-              {chunksUsed > 0 && (
-                <span style={{ fontSize: 11, color: "var(--gray-400)", marginLeft: "auto" }}>
-                  {chunksUsed} PDF chunks retrieved
-                  {topChunkScore ? ` · top score: ${(topChunkScore * 100).toFixed(0)}%` : ""}
-                </span>
-              )}
-            </div>
-            <p style={{ fontSize: 15, color: "var(--gray-700)", lineHeight: 1.75, margin: 0 }}>
-              {aiExplanation || "No explanation available."}
-            </p>
-          </div>
-        </div>
-
-        {/* ── Retrieved snippet from PDF ────────────────────────── */}
-        {retrievedSnippet && (
-          <div className="slide-up" style={{
-            background: "#f0fdf4", border: "1.5px solid var(--green-mid)",
-            borderRadius: "var(--radius-lg)", padding: 18, marginBottom: 16,
-          }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10 }}>
-              <span style={{ fontSize: 16 }}>📄</span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--green)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                Retrieved from official PDF
-              </span>
-              <span style={{
-                marginLeft: "auto", fontSize: 11, color: "var(--green)",
-                background: "#bbf7d0", padding: "2px 8px",
-                borderRadius: "var(--radius-full)",
-              }}>
-                RAG citation
-              </span>
-            </div>
-            <p style={{
-              fontFamily: "var(--font-display)", fontSize: 15,
-              color: "#14532d", fontStyle: "italic",
-              lineHeight: 1.75, margin: "0 0 10px",
-              borderLeft: "3px solid var(--green)", paddingLeft: 14,
-            }}>
-              "{retrievedSnippet}"
-            </p>
-            <div style={{ fontSize: 12, color: "var(--green)" }}>— {scheme.ministry}</div>
-          </div>
-        )}
-
-        {/* ── Eligibility breakdown ─────────────────────────────── */}
-        {allCriteria.length > 0 && (
-          <div className="slide-up card" style={{ padding: 20, marginBottom: 16 }}>
-            <SectionLabel>Eligibility Breakdown</SectionLabel>
-            {allCriteria.map((c, i) => (
-              <div key={i} style={{
-                display: "flex", gap: 12, alignItems: "flex-start",
-                padding: "12px 0",
-                borderBottom: i < allCriteria.length - 1 ? "1px solid var(--gray-100)" : "none",
-              }}>
-                <CheckIcon pass={c.pass} />
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 500, color: c.pass ? "var(--green)" : "var(--red)" }}>
-                    {c.label}
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
+                    <span className="sd-scheme-name">{scheme.name}</span>
+                    <EligibilityTag eligible={eligible} size="lg" />
                   </div>
-                  <div style={{ fontSize: 13, color: "var(--gray-500)", marginTop: 2 }}>{c.msg}</div>
-                  {c.citation && (
-                    <div style={{
-                      fontSize: 11, color: "var(--green)", marginTop: 4,
-                      background: "var(--green-light)", display: "inline-block",
-                      padding: "2px 8px", borderRadius: "var(--radius-full)",
-                    }}>
-                      📄 {c.citation}
-                    </div>
-                  )}
+                  <div className="sd-scheme-full">{scheme.fullName}</div>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
 
-        {/* ── Required documents ────────────────────────────────── */}
-        {scheme.documents?.length > 0 && (
-          <div className="slide-up card" style={{ padding: 20, marginBottom: 16 }}>
-            <SectionLabel>Required Documents</SectionLabel>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              {scheme.documents.map((doc, i) => (
-                <div key={i} style={{
-                  display: "flex", alignItems: "center", gap: 8,
-                  background: "var(--gray-50)", borderRadius: 10,
-                  padding: "10px 12px", border: "1px solid var(--gray-100)",
-                }}>
-                  <div className="check-icon" style={{ background: "var(--green-light)", flexShrink: 0 }}>
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none"
-                      stroke="var(--green)" strokeWidth="3" strokeLinecap="round">
-                      <path d="M20 6L9 17l-5-5" />
-                    </svg>
+              {/* Benefit pills */}
+              <div className="sd-pills">
+                {[
+                  { key: "Benefit",   val: scheme.benefit,      color: scheme.color || "#1e6fcc" },
+                  { key: "Structure", val: scheme.installments,  color: "#4a5568" },
+                ].map((b) => b.val && (
+                  <div key={b.key} className="sd-pill">
+                    <div className="sd-pill-val" style={{ color: b.color }}>{b.val}</div>
+                    <div className="sd-pill-key">{b.key}</div>
                   </div>
-                  <span style={{ fontSize: 13, color: "var(--gray-700)" }}>{doc}</span>
+                ))}
+              </div>
+            </div>
+
+            {/* AI Explanation */}
+            <div className="sd-ai">
+              <div className="sd-ai-header">
+                <div className="sd-ai-avatar">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
+                    <path d="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2zm-1 14v-4H9l3-6 3 6h-2v4h-2z" />
+                  </svg>
+                </div>
+                <span className="sd-ai-name">AI Advisor</span>
+                {confidence && (
+                  <span className={`sd-confidence ${confClass(confidence)}`}>
+                    {confidence} confidence
+                  </span>
+                )}
+                {chunksUsed > 0 && (
+                  <span className="sd-chunks-info">
+                    {chunksUsed} chunks{topChunkScore ? ` · ${(topChunkScore * 100).toFixed(0)}% match` : ""}
+                  </span>
+                )}
+              </div>
+              <p className="sd-ai-text">
+                {aiExplanation || "No explanation available."}
+              </p>
+            </div>
+          </div>
+
+          {/* ── PDF Citation ── */}
+          {retrievedSnippet && (
+            <div className="sd-citation">
+              <div className="sd-citation-header">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                  stroke="#1e6fcc" strokeWidth="2.5">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="16" y1="13" x2="8" y2="13"/>
+                  <line x1="16" y1="17" x2="8" y2="17"/>
+                </svg>
+                <span className="sd-citation-label">Retrieved from official PDF</span>
+                <span className="sd-citation-badge">RAG Citation</span>
+              </div>
+              <p className="sd-citation-text">"{retrievedSnippet}"</p>
+              <div className="sd-citation-source">— {scheme.ministry}</div>
+            </div>
+          )}
+
+          {/* ── Eligibility breakdown ── */}
+          {allCriteria.length > 0 && (
+            <div className="sd-section delay-1">
+              <div className="sd-section-title">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="9 11 12 14 22 4"/>
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                </svg>
+                Eligibility Breakdown
+              </div>
+              {allCriteria.map((c, i) => (
+                <div key={i} className="sd-criteria-row"
+                  style={{ animationDelay: `${0.25 + i * 0.06}s` }}>
+                  <div className={`sd-check ${c.pass ? "pass" : "fail"}`}>
+                    {c.pass ? (
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none"
+                        stroke="#38a169" strokeWidth="3" strokeLinecap="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    ) : (
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none"
+                        stroke="#e53e3e" strokeWidth="3" strokeLinecap="round">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                      </svg>
+                    )}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div className={`sd-criteria-label ${c.pass ? "pass" : "fail"}`}>
+                      {c.label}
+                    </div>
+                    <div className="sd-criteria-msg">{c.msg}</div>
+                    {c.citation && (
+                      <div className="sd-citation-pill">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none"
+                          stroke="currentColor" strokeWidth="2.5">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                          <polyline points="14 2 14 8 20 8"/>
+                        </svg>
+                        {c.citation}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ── Where to apply ────────────────────────────────────── */}
-        <div className="slide-up" style={{
-          background: "var(--blue-light)", border: "1.5px solid var(--blue-border)",
-          borderRadius: "var(--radius-lg)", padding: 18, marginBottom: 20,
-        }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--blue-text)", marginBottom: 6 }}>
-            Where to apply
+          {/* ── Required documents ── */}
+          {scheme.documents?.length > 0 && (
+            <div className="sd-section delay-2">
+              <div className="sd-section-title">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2.5">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                </svg>
+                Required Documents
+              </div>
+              <div className="sd-docs-grid">
+                {scheme.documents.map((doc, i) => (
+                  <div key={i} className="sd-doc-item">
+                    <div className="sd-doc-tick">
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none"
+                        stroke="#1e6fcc" strokeWidth="3" strokeLinecap="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </div>
+                    {doc}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ── Where to apply ── */}
+          <div className="sd-apply">
+            <div className="sd-apply-title">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                stroke="#f5a623" strokeWidth="2.5">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+              Where to Apply
+            </div>
+            <div className="sd-apply-text">
+              Visit your nearest CSC centre, bank branch, or apply directly at{" "}
+              <strong>{scheme.applyAt || "official scheme portal"}</strong>
+            </div>
           </div>
-          <div style={{ fontSize: 14, color: "var(--blue-dark)" }}>
-            Nearest CSC centre, bank branch, or visit <strong>{scheme.applyAt}</strong>
-          </div>
+
+          {/* CTA */}
+          <button className="sd-cta" onClick={onBack}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+            Back to All Results
+          </button>
+
         </div>
-
-        <button className="btn-primary" onClick={onBack}>← Back to results</button>
       </div>
-    </div>
+    </>
   );
 }

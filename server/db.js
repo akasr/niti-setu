@@ -30,7 +30,7 @@ export async function getSchemesCollection() {
 }
 
 // ── Atlas Vector Search Index Definition ───────────────────────────
-// IMPORTANT: Updated numDimensions to 768 to match Gemini's text-embedding-004
+// IMPORTANT: Updated numDimensions to 384 to match local all-MiniLM-L6-v2
 // Run this ONCE in MongoDB Atlas UI → Search → Create Index
 // Collection: chunks   Index name: vector_index
 //
@@ -39,7 +39,7 @@ export async function getSchemesCollection() {
 //     {
 //       "type": "vector",
 //       "path": "embedding",
-//       "numDimensions": 768,
+//       "numDimensions": 384,
 //       "similarity": "cosine"
 //     },
 //     {

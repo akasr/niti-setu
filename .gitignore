@@ -1,0 +1,32 @@
+# node_modules
+node_modules/
+server/node_modules/
+
+# Environment variables
+.env
+server/.env
+
+# Local settings
+.vscode/
+.idea/
+*.log
+
+# Build files
+build/
+dist/
+
+# Temporary diagnostic scripts
+server/debug_google.js
+server/list_all_models.js
+server/list_models.js
+server/debug_search.js
+server/simple_check.js
+server/dimension_check.js
+server/test_rag.js
+
+# Artifacts & Planning
+implementation_plan.md
+walkthrough.md
+task.md
+push_plan.md
+C:/Users/tumpa/.gemini/antigravity/brain/4a00dbda-cecc-4e5b-af78-3ce439dbff8a/*.md
