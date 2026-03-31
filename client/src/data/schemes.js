@@ -141,4 +141,77 @@ export const SCHEMES = [
     snippet:
       "All farmers — individual/joint borrowers who are owner cultivators, tenant farmers, oral lessees and share croppers — are eligible.",
   },
+  {
+    id: "pmksy",
+    name: "PMKSY",
+    emoji: "💧",
+    fullName: "Pradhan Mantri Krishi Sinchayee Yojana",
+    benefit: "Irrigation & Water efficiency",
+    installments: "Various subsidies for micro-irrigation",
+    ministry: "Ministry of Agriculture & Farmers Welfare",
+    applyAt: "pmksy.gov.in",
+    color: "#0ea5e9",
+    light: "#e0f2fe",
+    dark: "#0c4a6e",
+    rules: [
+      {
+        field: "landOwner",
+        label: "Land Ownership",
+        required: true,
+        tip: "Must be a land-holding farmer",
+      },
+    ],
+    documents: [
+      "Aadhaar Card",
+      "Land Records",
+      "Bank Passbook",
+    ],
+    snippet:
+      "The major objective of PMKSY is to achieve convergence of investments in irrigation at the field level, expand cultivable area under assured irrigation, and improve on-farm water use efficiency.",
+  },
+  {
+    id: "pkvy",
+    name: "PKVY",
+    emoji: "🍀",
+    fullName: "Paramparagat Krishi Vikas Yojana",
+    benefit: "Organic Farming Support",
+    installments: "₹50,000 / hectare for 3 years",
+    ministry: "Ministry of Agriculture & Farmers Welfare",
+    applyAt: "pgsindia-ncof.gov.in",
+    color: "#84cc16",
+    light: "#f1f8e9",
+    dark: "#365314",
+    rules: [
+      {
+        field: "landOwner",
+        label: "Farmer/Group",
+        required: true,
+        tip: "Farmers must form a cluster/group",
+      },
+    ],
+    documents: [
+      "Aadhaar Card",
+      "Land Records",
+      "Bank Passbook",
+    ],
+    snippet:
+      "Under PKVY Organic farming is promoted through adoption of organic village by cluster approach and PGS certification.",
+  },
+  {
+    id: "agribudget",
+    name: "Agri Budget",
+    emoji: "📊",
+    fullName: "Demand for Grants Analysis 2026-27: Agriculture",
+    benefit: "Policy & Funding insights",
+    installments: "Not a direct payout scheme",
+    ministry: "Ministry of Agriculture & Farmers Welfare",
+    applyAt: "prsindia.org",
+    color: "#64748b",
+    light: "#f1f5f9",
+    dark: "#0f172a",
+    rules: [],
+    documents: [],
+    snippet:
+      "This document analyzes the Demand for Grants for the Ministry of Agriculture and Farmers Welfare.",
+  },
 ];

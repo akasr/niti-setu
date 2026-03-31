@@ -8,6 +8,9 @@
 //   POST /api/schemes/upload   — upload a new PDF and trigger ingestion
 //   POST /api/eligibility      — run RAG chain for a farmer profile
 
+import dns        from "node:dns";
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 import express  from "express";
 import cors     from "cors";
 import dotenv   from "dotenv";
