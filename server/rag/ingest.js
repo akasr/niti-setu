@@ -1,0 +1,152 @@
+// server/rag/ingest.js
+// ─────────────────────────────────────────────────────────────────────
+// PDF ingestion pipeline.
+//
+// Can be run two ways:
+//   1. CLI (one-time):  npm run ingest
+//      Reads all PDFs from server/pdfs/ based on SCHEME_METADATA below.
+//
+//   2. Programmatic:    import { ingestSingleScheme }
+//      Called by the upload route when a new PDF is uploaded via API.
+// ─────────────────────────────────────────────────────────────────────
+
+import fs   from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import pdfParse from "pdf-parse";
+import dotenv   from "dotenv";
+import { HfInference } from '@huggingface/inference';
+import { connectDB, getChunksCollection, getSchemesCollection } from "../db.js";
+
+dotenv.config();
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const hf = new HfInference(process.env.HUGGINGFACE_TOKEN);
+
+// Default scheme metadata used by the CLI ingest command
+const SCHEME_METADATA = [
+  {
+    id: "pmkisan", name: "PM-KISAN", emoji: "🌾",
+    fullName: "Pradhan Mantri Kisan Samman Nidhi",
+    benefit: "₹6,000 / year", installments: "3 installments of ₹2,000",
+    ministry: "Ministry of Agriculture & Farmers Welfare",
+    applyAt: "pmkisan.gov.in",
+    color: "#16a34a", light: "#dcfce7", dark: "#14532d",
+    pdfFile: "pmkisan.pdf",
+  },
+  {
+    id: "pmfby", name: "PMFBY", emoji: "🛡️",
+    fullName: "Pradhan Mantri Fasal Bima Yojana",
+    benefit: "Full crop insurance", installments: "Coverage up to full sum insured",
+    ministry: "Ministry of Agriculture & Farmers Welfare",
+    applyAt: "pmfby.gov.in",
+    color: "#0369a1", light: "#dbeafe", dark: "#1e3a5f",
+    pdfFile: "pmfby.pdf",
+  },
+  {
+    id: "kcc", name: "KCC", emoji: "💳",
+    fullName: "Kisan Credit Card Scheme",
+    benefit: "Credit up to ₹3 lakh", installments: "@ 4% interest p.a.",
+    ministry: "Ministry of Finance",
+    applyAt: "Your nearest bank branch",
+    color: "#7c3aed", light: "#ede9fe", dark: "#3b0764",
+    pdfFile: "kcc.pdf",
+  },
+];
+
+// ── Split text into overlapping chunks ───────────────────────────────
+function chunkText(text, chunkSize = 500, overlap = 100) {
+  const words  = text.replace(/\s+/g, " ").trim().split(" ");
+  const chunks = [];
+  let i = 0;
+  while (i < words.length) {
+    const chunk = words.slice(i, i + chunkSize).join(" ");
+    if (chunk.trim().length > 50) chunks.push(chunk);
+    i += chunkSize - overlap;
+  }
+  return chunks;
+}
+
+// ── Generate embedding vector ─────────────────────────────────────────
+async function embedText(text) {
+  const embedding = await hf.featureExtraction({
+    model: 'sentence-transformers/all-MiniLM-L6-v2',
+    inputs: text,
+  });
+  return Array.from(embedding);
+}
+
+// ── Ingest a single scheme (exported for use by upload route) ─────────
+export async function ingestSingleScheme(scheme, chunksCol) {
+  const pdfPath = path.join(__dirname, "../pdfs", scheme.pdfFile);
+  if (!fs.existsSync(pdfPath)) {
+    console.warn(`⚠️  PDF not found: ${pdfPath} — skipping ${scheme.name}`);
+    return 0;
+  }
+
+  console.log(`\n📄 Ingesting ${scheme.name} from ${scheme.pdfFile}...`);
+  const parsed = await pdfParse(fs.readFileSync(pdfPath));
+  const chunks = chunkText(parsed.text, 500, 100);
+  console.log(`   ${chunks.length} chunks created`);
+
+  // Clean re-ingest: remove old chunks first
+  await chunksCol.deleteMany({ schemeId: scheme.id });
+
+  let stored = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    const embedding = await embedText(chunks[i]);
+    await chunksCol.insertOne({
+      schemeId:   scheme.id,
+      schemeName: scheme.name,
+      chunkIndex: i,
+      text:       chunks[i],
+      embedding,
+      wordCount:  chunks[i].split(" ").length,
+      createdAt:  new Date(),
+    });
+    stored++;
+    process.stdout.write(`   Stored ${stored}/${chunks.length} chunks\r`);
+    await new Promise((r) => setTimeout(r, 50)); // 50ms rate-limit buffer
+  }
+
+  console.log(`\n   ✅ ${stored} chunks stored for ${scheme.name}`);
+  return stored;
+}
+
+// ── CLI entry point ───────────────────────────────────────────────────
+async function main() {
+  console.log("🚀 Niti-Setu RAG Ingestion Pipeline\n");
+
+  await connectDB();
+  const chunksCol  = await getChunksCollection();
+  const schemesCol = await getSchemesCollection();
+
+  // Upsert metadata for all schemes
+  console.log("📋 Upserting scheme metadata...");
+  for (const s of SCHEME_METADATA) {
+    await schemesCol.updateOne(
+      { id: s.id },
+      { $set: { ...s, updatedAt: new Date() } },
+      { upsert: true }
+    );
+  }
+  console.log(`   ✅ ${SCHEME_METADATA.length} schemes saved\n`);
+
+  // Ingest each PDF
+  let total = 0;
+  for (const scheme of SCHEME_METADATA) {
+    total += await ingestSingleScheme(scheme, chunksCol);
+  }
+
+  console.log(`\n🎉 Ingestion complete — ${total} total chunks stored`);
+  process.exit(0);
+}
+
+// Run only when called directly from CLI
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error("❌ Ingestion failed:", err);
+    process.exit(1);
+  });
+}
+
