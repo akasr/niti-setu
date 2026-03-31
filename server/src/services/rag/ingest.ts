@@ -10,8 +10,6 @@
 //      Called by the upload route when a new PDF is uploaded via API.
 // ─────────────────────────────────────────────────────────────────────
 
-import dns        from "node:dns";
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 import fs from 'fs';
 import path from 'path';
