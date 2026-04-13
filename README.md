@@ -1,5 +1,6 @@
 # Niti-Setu 🌾
 ### RAG-Powered Government Scheme Eligibility Engine
+> Deployed at [https://niti-setu-sand.vercel.app/](https://niti-setu-sand.vercel.app/)
 
 Eligibility decisions are made by retrieving relevant chunks from real official government PDFs and reasoning over them with **Google Gemini 2.5 Flash** — not from hardcoded rules. Every result includes a direct citation from the document.
 
